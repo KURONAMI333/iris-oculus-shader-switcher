@@ -13,7 +13,7 @@ description = '''${description}'''
 [[dependencies.${mod_id}]]
 modId = "forge"
 mandatory = true
-versionRange = "[${forge_version},)"
+versionRange = "[47,)"
 ordering = "NONE"
 side = "CLIENT"
 [[dependencies.${mod_id}]]
@@ -25,6 +25,6 @@ side = "CLIENT"
 [[dependencies.${mod_id}]]
 modId = "oculus"
 mandatory = false
-versionRange = "[1.8.0,)"
+versionRange = "[0,)"
 ordering = "AFTER"
 side = "CLIENT"

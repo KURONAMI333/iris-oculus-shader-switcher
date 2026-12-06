@@ -13,7 +13,7 @@ description = '''${description}'''
 [[dependencies.${mod_id}]]
 modId = "neoforge"
 type="required"
-versionRange = "[${neoforge_version},)"
+versionRange = "[21.1,)"
 ordering = "NONE"
 side = "BOTH"
 [[dependencies.${mod_id}]]
@@ -25,6 +25,6 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "iris"
 type="optional"
-versionRange = "[1.8,)"
+versionRange = "[0,)"
 ordering = "AFTER"
 side = "CLIENT"
