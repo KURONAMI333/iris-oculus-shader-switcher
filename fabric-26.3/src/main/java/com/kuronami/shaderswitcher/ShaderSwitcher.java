@@ -26,7 +26,7 @@ public class ShaderSwitcher implements ClientModInitializer {
             Identifier.fromNamespaceAndPath(Constants.MOD_ID, "main"));
 
     private static final KeyMapping KEY_NEXT = new KeyMapping(
-            "key.shaderswitcher.next", InputConstants.Type.KEYBOARD, InputConstants.KEY_I, CATEGORY);
+            "key.shaderswitcher.next", InputConstants.Type.KEYBOARD, InputConstants.KEY_H, CATEGORY);
     private static final KeyMapping KEY_SAVE = new KeyMapping(
             "key.shaderswitcher.save", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), CATEGORY);
     private static final KeyMapping KEY_BIND = new KeyMapping(

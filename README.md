@@ -29,7 +29,7 @@ Iris/Oculus is optional: without it the mod loads and stays inactive, and builds
 
 ## Installation
 
-Put the jar in the `mods` folder next to Iris or Oculus. The cycle key is `I`; Save and Bind are unbound until you set them in `Options → Controls → Key Binds` under "Shader Switcher". Profiles are kept in `config/shaderswitcher.json` and `config/shaderswitcher/profiles/`.
+Put the jar in the `mods` folder next to Iris or Oculus. The cycle key is `H`; Save and Bind are unbound until you set them in `Options → Controls → Key Binds` under "Shader Switcher". Profiles are kept in `config/shaderswitcher.json` and `config/shaderswitcher/profiles/`.
 
 ## Reporting a problem
 

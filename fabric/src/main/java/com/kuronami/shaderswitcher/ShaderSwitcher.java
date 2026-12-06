@@ -24,7 +24,7 @@ public class ShaderSwitcher implements ClientModInitializer {
     private static final String CATEGORY = "key.categories.shaderswitcher";
 
     private static final KeyMapping KEY_NEXT = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-            "key.shaderswitcher.next", GLFW.GLFW_KEY_I, CATEGORY));
+            "key.shaderswitcher.next", GLFW.GLFW_KEY_H, CATEGORY));
     private static final KeyMapping KEY_SAVE = KeyBindingHelper.registerKeyBinding(new KeyMapping(
             "key.shaderswitcher.save", GLFW.GLFW_KEY_UNKNOWN, CATEGORY));
     private static final KeyMapping KEY_BIND = KeyBindingHelper.registerKeyBinding(new KeyMapping(
