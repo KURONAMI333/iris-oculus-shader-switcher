@@ -18,6 +18,18 @@ class ProfileStoreTest {
     @TempDir
     Path temp;
 
+    private void assertBackedUpAndEmpty(String content) throws Exception {
+        Path file = temp.resolve("shaderswitcher.json");
+        Files.writeString(file, content);
+
+        ProfileStore loaded = ProfileStore.load(file);
+
+        assertTrue(loaded.profiles().isEmpty());
+        assertNull(loaded.lastAppliedProfileName());
+        assertFalse(Files.exists(file));
+        assertEquals(content, Files.readString(temp.resolve("shaderswitcher.json.bak")));
+    }
+
     @Test
     void roundTripsProfilesAndRules() throws Exception {
         ProfileStore store = new ProfileStore();
@@ -79,6 +91,28 @@ class ProfileStoreTest {
 
         assertTrue(loaded.profiles().isEmpty());
         assertEquals(truncated, Files.readString(temp.resolve("shaderswitcher.json.bak")));
+    }
+
+    @Test
+    void nonObjectRootIsBackedUp() throws Exception {
+        assertBackedUpAndEmpty("[]\n");
+        assertBackedUpAndEmpty("hello\n");
+        assertBackedUpAndEmpty("\"shaderswitcher\"\n");
+    }
+
+    @Test
+    void trailingCharactersAreBackedUp() throws Exception {
+        assertBackedUpAndEmpty("{\"profiles\": [], \"dimensionRules\": {}} extra\n");
+    }
+
+    @Test
+    void unterminatedStringIsBackedUp() throws Exception {
+        assertBackedUpAndEmpty("{\"profiles\": [\"Day\n");
+    }
+
+    @Test
+    void emptyNumberIsBackedUp() throws Exception {
+        assertBackedUpAndEmpty("{\"profiles\": [x]}\n");
     }
 
     @Test

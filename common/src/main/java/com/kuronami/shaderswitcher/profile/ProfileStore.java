@@ -97,6 +97,9 @@ public final class ProfileStore {
             return store;
         }
         if (!(root instanceof Map<?, ?> map)) {
+            // A syntactically valid but wrong root ("[]", "hello") is still a
+            // hand-edit mistake: keep it as a .bak instead of overwriting it.
+            backupCorrupt(file);
             return store;
         }
         Object profileList = map.get("profiles");

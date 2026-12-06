@@ -2,6 +2,7 @@ package com.kuronami.shaderswitcher.core;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Detects a stable dimension change and decides whether an automatic
@@ -12,6 +13,9 @@ import java.util.Optional;
  * (no screen open, not loading), only for dimensions present in the rule
  * map, only once per dimension entry, and never when the rule target is
  * already the current profile.
+ *
+ * <p>The current profile name is a supplier so that the caller does not have
+ * to read the live Iris settings on ticks that cannot switch anything.
  */
 public final class DimensionWatcher {
     public static final int STABLE_TICKS = 20;
@@ -21,7 +25,7 @@ public final class DimensionWatcher {
     private String handledDimension;
 
     public Optional<String> feed(String dimensionId, boolean screenOpen, boolean loading,
-                                 String currentProfileName, Map<String, String> dimensionRules) {
+                                 Map<String, String> dimensionRules, Supplier<String> currentProfileName) {
         if (dimensionId == null) {
             pendingDimension = null;
             stableTicks = 0;
@@ -47,7 +51,7 @@ public final class DimensionWatcher {
         pendingDimension = null;
         stableTicks = 0;
         String target = dimensionRules.get(dimensionId);
-        if (target == null || target.equals(currentProfileName)) {
+        if (target == null || target.equals(currentProfileName.get())) {
             return Optional.empty();
         }
         return Optional.of(target);

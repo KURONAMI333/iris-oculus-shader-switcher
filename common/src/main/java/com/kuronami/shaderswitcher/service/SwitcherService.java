@@ -7,7 +7,9 @@ import com.kuronami.shaderswitcher.profile.Profile;
 import com.kuronami.shaderswitcher.profile.ProfileStore;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -19,15 +21,24 @@ import java.util.Optional;
 public final class SwitcherService {
     public static final String KEY_OFF = "message.shaderswitcher.off";
     public static final String KEY_NO_PACK = "message.shaderswitcher.no_pack";
+    public static final String KEY_SAVED = "message.shaderswitcher.saved";
+    public static final String KEY_BOUND = "message.shaderswitcher.bound";
 
-    /** A short action-bar label: either a translation key or a literal name. */
-    public record Label(boolean translatable, String text) {
-        public static Label translation(String key) {
-            return new Label(true, key);
+    /**
+     * A short action-bar label: a translation key plus its arguments, or a
+     * literal name.
+     */
+    public record Label(boolean translatable, String text, List<Object> args) {
+        public Label {
+            args = List.copyOf(args);
+        }
+
+        public static Label translation(String key, Object... args) {
+            return new Label(true, key, List.of(args));
         }
 
         public static Label literal(String text) {
-            return new Label(false, text);
+            return new Label(false, text, List.of());
         }
     }
 
@@ -35,6 +46,9 @@ public final class SwitcherService {
     private final Path storeFile;
     private final Path profilesDir;
     private ProfileStore store;
+
+    /** Live pack whose option file the last write-back saved, or {@code null}. */
+    private String lastWrittenBackPack;
 
     public SwitcherService(IrisBridge bridge, Path storeFile, Path profilesDir) {
         this.bridge = bridge;
@@ -95,18 +109,11 @@ public final class SwitcherService {
 
     /** Save key: snapshot the live pack and its option file as a new profile. */
     public Label pressSave() throws IOException {
-        String pack = bridge.currentPackName();
-        if (pack == null || pack.isBlank()) {
+        String name = saveCurrentPack();
+        if (name == null) {
             return Label.translation(KEY_NO_PACK);
         }
-        String name = ProfileLogic.uniqueName(pack, store.profileNamesInOrder());
-        boolean hasOverrides = ProfileFiles.snapshot(bridge.shaderpacksDirectory(), pack, profilesDir, name);
-        store.addProfile(new Profile(name, pack, true, hasOverrides));
-        // The just-saved profile is the applied one now; recording it keeps a
-        // following Bind from picking an older profile of the same pack.
-        store.setLastAppliedProfileName(name);
-        store.save(storeFile);
-        return Label.literal(name);
+        return Label.translation(KEY_SAVED, name);
     }
 
     /** Bind key: register the current profile (OFF included) for the given dimension. */
@@ -114,34 +121,40 @@ public final class SwitcherService {
         String current = currentProfileName();
         if (current == null) {
             // Enabled with a pack that is not a saved profile: save it first so the rule has a target.
-            current = pressSave().text();
-            if (KEY_NO_PACK.equals(current)) {
+            current = saveCurrentPack();
+            if (current == null) {
                 return Label.translation(KEY_NO_PACK);
             }
         }
         store.putRule(dimensionId, current);
         store.save(storeFile);
-        return ProfileLogic.OFF_NAME.equals(current) ? Label.translation(KEY_OFF) : Label.literal(current);
+        return Label.translation(KEY_BOUND, dimensionId, current);
     }
 
     /** Applies a profile by name, or OFF when the name is {@code "OFF"}. */
     public Label applyByName(String name) throws IOException {
-        writeBackCurrentProfile();
         if (ProfileLogic.OFF_NAME.equals(name)) {
+            writeBackCurrentProfile();
             bridge.applyOff();
             store.setLastAppliedProfileName(ProfileLogic.OFF_NAME);
             store.save(storeFile);
             return Label.translation(KEY_OFF);
         }
         Optional<Profile> profile = store.profileByName(name);
+        if (profile.isEmpty() || !packPresent(profile.get().packName())) {
+            return Label.translation(KEY_NO_PACK);
+        }
+        writeBackCurrentProfile();
+        // The write-back may have refreshed this same profile (switching to the
+        // applied profile again), so read it from the store once more.
+        profile = store.profileByName(name);
         if (profile.isEmpty()) {
             return Label.translation(KEY_NO_PACK);
         }
-        if (!ProfileFiles.isValidPackName(bridge.shaderpacksDirectory(), profile.get().packName())) {
-            return Label.translation(KEY_NO_PACK);
-        }
-        ProfileFiles.restore(bridge.shaderpacksDirectory(), profilesDir, profile.get());
-        bridge.apply(profile.get().packName(), profile.get().enabled());
+        Profile target = profile.get();
+        ProfileFiles.restore(bridge.shaderpacksDirectory(), profilesDir, target,
+                target.packName().equals(lastWrittenBackPack));
+        bridge.apply(target.packName(), target.enabled());
         store.setLastAppliedProfileName(name);
         store.save(storeFile);
         return Label.literal(name);
@@ -149,10 +162,14 @@ public final class SwitcherService {
 
     /**
      * Before leaving the applied profile, snapshots the live option file back
-     * into that profile, so changes made on the Iris screen survive the switch.
-     * Switching from OFF writes nothing back: there is no profile to return to.
+     * into that profile so changes made on the Iris screen survive the switch.
+     * A live pack without an option file was reset to every default value, so
+     * the profile's snapshot is dropped and the profile becomes a
+     * default-settings profile again. Switching from OFF writes nothing back:
+     * there is no profile to return to.
      */
     private void writeBackCurrentProfile() throws IOException {
+        lastWrittenBackPack = null;
         String current = currentProfileName();
         if (current == null || ProfileLogic.OFF_NAME.equals(current)) {
             return;
@@ -165,7 +182,41 @@ public final class SwitcherService {
         if (livePack == null || !applied.get().packName().equals(livePack)) {
             return;
         }
-        ProfileFiles.snapshot(bridge.shaderpacksDirectory(), livePack, profilesDir, current);
+        Path shaderpacks = bridge.shaderpacksDirectory();
+        boolean hasOverrides = ProfileFiles.snapshot(shaderpacks, livePack, profilesDir, current);
+        if (!hasOverrides) {
+            ProfileFiles.discardSnapshot(profilesDir, current);
+        }
+        if (applied.get().hasOverrides() != hasOverrides) {
+            store.addProfile(new Profile(current, applied.get().packName(), applied.get().enabled(), hasOverrides));
+        }
+        store.save(storeFile);
+        if (hasOverrides) {
+            lastWrittenBackPack = livePack;
+        }
+    }
+
+    /** Saves the live pack as a new profile and returns its name, or {@code null} without a pack. */
+    private String saveCurrentPack() throws IOException {
+        String pack = bridge.currentPackName();
+        if (pack == null || pack.isBlank()) {
+            return null;
+        }
+        String name = ProfileLogic.uniqueName(pack, store.profileNamesInOrder());
+        boolean hasOverrides = ProfileFiles.snapshot(bridge.shaderpacksDirectory(), pack, profilesDir, name);
+        store.addProfile(new Profile(name, pack, true, hasOverrides));
+        // The just-saved profile is the applied one now; recording it keeps a
+        // following Bind from picking an older profile of the same pack.
+        store.setLastAppliedProfileName(name);
+        store.save(storeFile);
+        return name;
+    }
+
+    /** Whether the profile's pack still exists in the shaderpacks directory. */
+    private boolean packPresent(String packName) {
+        Path shaderpacks = bridge.shaderpacksDirectory();
+        return ProfileFiles.isValidPackName(shaderpacks, packName)
+                && Files.exists(shaderpacks.resolve(packName));
     }
 
     private Label toggleCurrent() throws IOException {

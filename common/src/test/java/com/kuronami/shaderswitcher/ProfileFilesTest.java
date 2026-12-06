@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,21 +50,59 @@ class ProfileFilesTest {
         Files.writeString(profiles.resolve("Day.txt"), "old setting\n");
         Files.writeString(shaderpacks.resolve("CoolPack.txt"), "new setting\n");
 
-        ProfileFiles.restore(shaderpacks, profiles, new Profile("Day", "CoolPack", true, true));
+        ProfileFiles.restore(shaderpacks, profiles, new Profile("Day", "CoolPack", true, true), true);
 
         assertEquals("old setting\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
     }
 
     @Test
-    void restoreWithoutOverridesLeavesOptionFile() throws Exception {
+    void restoreWithoutOverridesDeletesOptionFile() throws Exception {
         Path shaderpacks = temp.resolve("shaderpacks");
         Files.createDirectories(shaderpacks);
         Files.writeString(shaderpacks.resolve("CoolPack.txt"), "leftover\n");
 
         ProfileFiles.restore(shaderpacks, temp.resolve("profiles"),
-                new Profile("Plain", "CoolPack", true, false));
+                new Profile("Plain", "CoolPack", true, false), true);
 
-        assertEquals("leftover\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
+        assertFalse(Files.exists(shaderpacks.resolve("CoolPack.txt")));
+        assertFalse(Files.exists(temp.resolve("profiles").resolve("_backup")));
+    }
+
+    @Test
+    void unmanagedOptionFileIsBackedUpBeforeDeletion() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(shaderpacks);
+        Files.createDirectories(profiles);
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "manual settings\n");
+        Files.createDirectories(profiles.resolve("_backup"));
+        Files.writeString(profiles.resolve("_backup").resolve("CoolPack.txt"), "older backup\n");
+
+        ProfileFiles.restore(shaderpacks, profiles, new Profile("Plain", "CoolPack", true, false), false);
+
+        assertFalse(Files.exists(shaderpacks.resolve("CoolPack.txt")));
+        assertEquals("older backup\n", Files.readString(profiles.resolve("_backup").resolve("CoolPack.txt")));
+        try (var entries = Files.list(profiles.resolve("_backup"))) {
+            List<Path> files = entries.toList();
+            assertEquals(2, files.size());
+            Path stamped = files.stream()
+                    .filter(p -> p.getFileName().toString().startsWith("CoolPack-"))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no timestamped backup in " + files));
+            assertEquals("manual settings\n", Files.readString(stamped));
+        }
+    }
+
+    @Test
+    void unmanagedOptionFileIsBackedUpWithoutAnOlderBackup() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(shaderpacks);
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "manual settings\n");
+
+        ProfileFiles.restore(shaderpacks, profiles, new Profile("Plain", "CoolPack", true, false), false);
+
+        assertEquals("manual settings\n", Files.readString(profiles.resolve("_backup").resolve("CoolPack.txt")));
     }
 
     @Test
@@ -73,7 +112,7 @@ class ProfileFilesTest {
         Files.writeString(shaderpacks.resolve("CoolPack.txt"), "current\n");
 
         ProfileFiles.restore(shaderpacks, temp.resolve("profiles"),
-                new Profile("Day", "CoolPack", true, true));
+                new Profile("Day", "CoolPack", true, true), false);
 
         assertEquals("current\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
     }
@@ -94,7 +133,35 @@ class ProfileFilesTest {
 
         assertFalse(ProfileFiles.snapshot(shaderpacks, "../evil", temp.resolve("profiles"), "Bad"));
         ProfileFiles.restore(shaderpacks, temp.resolve("profiles"),
-                new Profile("Bad", "../evil", true, true));
+                new Profile("Bad", "../evil", true, true), true);
         assertEquals("outside\n", Files.readString(temp.resolve("evil.txt")));
+    }
+
+    @Test
+    void snapshotNameReplacesCharactersWindowsForbids() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(shaderpacks);
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "opts\n");
+
+        ProfileFiles.snapshot(shaderpacks, "CoolPack", profiles, "Nether: Dark");
+        ProfileFiles.snapshot(shaderpacks, "CoolPack", profiles, "Photo. ");
+        ProfileFiles.snapshot(shaderpacks, "CoolPack", profiles, "a<b>c\"d|e?f*g");
+
+        assertTrue(Files.isRegularFile(profiles.resolve("Nether_ Dark.txt")));
+        assertTrue(Files.isRegularFile(profiles.resolve("Photo_.txt")));
+        assertTrue(Files.isRegularFile(profiles.resolve("a_b_c_d_e_f_g.txt")));
+    }
+
+    @Test
+    void discardSnapshotRemovesOnlyThatSnapshot() throws Exception {
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(profiles);
+        Files.writeString(profiles.resolve("Day.txt"), "opts\n");
+
+        ProfileFiles.discardSnapshot(profiles, "Day");
+        ProfileFiles.discardSnapshot(profiles, "Absent");
+
+        assertFalse(Files.exists(profiles.resolve("Day.txt")));
     }
 }

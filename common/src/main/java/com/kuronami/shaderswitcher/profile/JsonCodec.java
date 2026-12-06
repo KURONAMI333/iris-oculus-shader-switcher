@@ -77,6 +77,9 @@ final class JsonCodec {
         parser.skipWhitespace();
         Object value = parser.parseValue();
         parser.skipWhitespace();
+        if (parser.pos != text.length()) {
+            throw new IllegalArgumentException("Trailing characters at " + parser.pos);
+        }
         return value;
     }
 
@@ -185,10 +188,11 @@ final class JsonCodec {
                         case 'b' -> out.append('\b');
                         case 'f' -> out.append('\f');
                         case 'u' -> {
-                            if (pos + 4 <= text.length()) {
-                                out.append((char) Integer.parseInt(text.substring(pos, pos + 4), 16));
-                                pos += 4;
+                            if (pos + 4 > text.length()) {
+                                throw new IllegalArgumentException("Truncated unicode escape at " + pos);
                             }
+                            out.append((char) Integer.parseInt(text.substring(pos, pos + 4), 16));
+                            pos += 4;
                         }
                         default -> out.append(esc);
                     }
@@ -196,7 +200,7 @@ final class JsonCodec {
                     out.append(c);
                 }
             }
-            return out.toString();
+            throw new IllegalArgumentException("Unterminated string at " + pos);
         }
 
         private Object parseNumber() {
@@ -205,13 +209,12 @@ final class JsonCodec {
                 pos++;
             }
             if (start == pos) {
-                pos++;
-                return null;
+                throw new IllegalArgumentException("Unexpected character at " + pos);
             }
             try {
                 return Double.valueOf(text.substring(start, pos));
             } catch (NumberFormatException e) {
-                return null;
+                throw new IllegalArgumentException("Invalid number at " + start, e);
             }
         }
 
