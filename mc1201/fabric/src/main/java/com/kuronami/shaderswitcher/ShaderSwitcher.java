@@ -55,13 +55,13 @@ public class ShaderSwitcher implements ClientModInitializer {
                 }
             }
             String dimension = currentDimension(mc);
-            boolean loading = mc.level == null;
+            boolean loading = mc.level == null || mc.getOverlay() != null;
             Optional<String> target = watcher.feed(dimension, mc.screen != null, loading,
                     service.currentProfileName(), service.dimensionRules());
             if (target.isPresent()) {
                 show(mc, service.applyByName(target.get()));
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             LOG.warn("Shader profile file operation failed", e);
         }
     }

@@ -40,7 +40,10 @@ final class JsonCodec {
             first = false;
             out.append(quote(rule.getKey())).append(": ").append(quote(rule.getValue()));
         }
-        out.append("}\n}\n");
+        out.append("},\n  \"lastAppliedProfileName\": ");
+        String lastApplied = store.lastAppliedProfileName();
+        out.append(lastApplied == null ? "null" : quote(lastApplied));
+        out.append("\n}\n");
         return out.toString();
     }
 

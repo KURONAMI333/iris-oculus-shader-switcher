@@ -55,7 +55,7 @@ class ProfileFilesTest {
     }
 
     @Test
-    void restoreWithoutOverridesRemovesOptionFile() throws Exception {
+    void restoreWithoutOverridesLeavesOptionFile() throws Exception {
         Path shaderpacks = temp.resolve("shaderpacks");
         Files.createDirectories(shaderpacks);
         Files.writeString(shaderpacks.resolve("CoolPack.txt"), "leftover\n");
@@ -63,6 +63,38 @@ class ProfileFilesTest {
         ProfileFiles.restore(shaderpacks, temp.resolve("profiles"),
                 new Profile("Plain", "CoolPack", true, false));
 
-        assertFalse(Files.exists(shaderpacks.resolve("CoolPack.txt")));
+        assertEquals("leftover\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
+    }
+
+    @Test
+    void restoreWithMissingSnapshotLeavesOptionFile() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Files.createDirectories(shaderpacks);
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "current\n");
+
+        ProfileFiles.restore(shaderpacks, temp.resolve("profiles"),
+                new Profile("Day", "CoolPack", true, true));
+
+        assertEquals("current\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
+    }
+
+    @Test
+    void invalidPackNamesAreRejected() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Files.createDirectories(shaderpacks);
+        Files.writeString(temp.resolve("evil.txt"), "outside\n");
+
+        assertTrue(ProfileFiles.isValidPackName(shaderpacks, "Cool Pack"));
+        assertFalse(ProfileFiles.isValidPackName(shaderpacks, "../evil"));
+        assertFalse(ProfileFiles.isValidPackName(shaderpacks, "a/b"));
+        assertFalse(ProfileFiles.isValidPackName(shaderpacks, "a\\b"));
+        assertFalse(ProfileFiles.isValidPackName(shaderpacks, ".."));
+        assertFalse(ProfileFiles.isValidPackName(shaderpacks, " "));
+        assertFalse(ProfileFiles.isValidPackName(shaderpacks, null));
+
+        assertFalse(ProfileFiles.snapshot(shaderpacks, "../evil", temp.resolve("profiles"), "Bad"));
+        ProfileFiles.restore(shaderpacks, temp.resolve("profiles"),
+                new Profile("Bad", "../evil", true, true));
+        assertEquals("outside\n", Files.readString(temp.resolve("evil.txt")));
     }
 }

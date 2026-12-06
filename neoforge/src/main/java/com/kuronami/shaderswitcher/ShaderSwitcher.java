@@ -5,6 +5,7 @@ import com.kuronami.shaderswitcher.service.SwitcherService;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -21,7 +22,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 
-@Mod(Constants.MOD_ID)
+@Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
 public class ShaderSwitcher {
     private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_NAME);
     private static final String CATEGORY = "key.categories.shaderswitcher";
@@ -70,13 +71,13 @@ public class ShaderSwitcher {
                 }
             }
             String dimension = currentDimension(mc);
-            boolean loading = mc.level == null;
+            boolean loading = mc.level == null || mc.getOverlay() != null;
             Optional<String> target = watcher.feed(dimension, mc.screen != null, loading,
                     service.currentProfileName(), service.dimensionRules());
             if (target.isPresent()) {
                 show(mc, service.applyByName(target.get()));
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             LOG.warn("Shader profile file operation failed", e);
         }
     }

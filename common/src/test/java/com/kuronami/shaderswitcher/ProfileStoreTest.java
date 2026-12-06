@@ -5,10 +5,13 @@ import com.kuronami.shaderswitcher.profile.ProfileStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProfileStoreTest {
@@ -48,6 +51,70 @@ class ProfileStoreTest {
         store.putRule("minecraft:overworld", "A");
         store.putRule("minecraft:overworld", "B");
         assertEquals("B", store.ruleFor("minecraft:overworld").orElseThrow());
+    }
+
+    @Test
+    void corruptJsonIsBackedUpAndLoadsEmpty() throws Exception {
+        Path file = temp.resolve("shaderswitcher.json");
+        String corrupt = "{\n  \"profiles\": [],\n}\n";
+        Files.writeString(file, corrupt);
+        Files.writeString(temp.resolve("shaderswitcher.json.bak"), "stale backup\n");
+
+        ProfileStore loaded = ProfileStore.load(file);
+
+        assertTrue(loaded.profiles().isEmpty());
+        assertTrue(loaded.dimensionRules().isEmpty());
+        assertNull(loaded.lastAppliedProfileName());
+        assertFalse(Files.exists(file));
+        assertEquals(corrupt, Files.readString(temp.resolve("shaderswitcher.json.bak")));
+    }
+
+    @Test
+    void truncatedJsonIsBackedUpAndLoadsEmpty() throws Exception {
+        Path file = temp.resolve("shaderswitcher.json");
+        String truncated = "{\"profiles\": [{\"name\": \"Day\"";
+        Files.writeString(file, truncated);
+
+        ProfileStore loaded = ProfileStore.load(file);
+
+        assertTrue(loaded.profiles().isEmpty());
+        assertEquals(truncated, Files.readString(temp.resolve("shaderswitcher.json.bak")));
+    }
+
+    @Test
+    void saveWritesAtomicallyAndRoundTrips() throws Exception {
+        ProfileStore store = new ProfileStore();
+        store.addProfile(new Profile("Day", "Pack", true, true));
+        Path file = temp.resolve("config").resolve("shaderswitcher.json");
+
+        store.save(file);
+        assertFalse(Files.exists(temp.resolve("config").resolve("shaderswitcher.json.tmp")));
+        assertEquals(List.of("Day"), ProfileStore.load(file).profileNamesInOrder());
+
+        store.addProfile(new Profile("Night", "Pack", true, false));
+        store.save(file);
+        assertEquals(List.of("Day", "Night"), ProfileStore.load(file).profileNamesInOrder());
+    }
+
+    @Test
+    void lastAppliedProfileNameRoundTrips() throws Exception {
+        ProfileStore store = new ProfileStore();
+        store.addProfile(new Profile("Pack", "Pack", true, true));
+        store.addProfile(new Profile("Pack (2)", "Pack", true, true));
+        store.setLastAppliedProfileName("Pack (2)");
+        Path file = temp.resolve("shaderswitcher.json");
+
+        store.save(file);
+
+        assertEquals("Pack (2)", ProfileStore.load(file).lastAppliedProfileName());
+    }
+
+    @Test
+    void fileWithoutLastAppliedLoadsNull() throws Exception {
+        Path file = temp.resolve("shaderswitcher.json");
+        Files.writeString(file, "{\"profiles\": [], \"dimensionRules\": {}}\n");
+
+        assertNull(ProfileStore.load(file).lastAppliedProfileName());
     }
 
     @Test

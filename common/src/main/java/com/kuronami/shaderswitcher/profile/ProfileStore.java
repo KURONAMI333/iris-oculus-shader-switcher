@@ -2,8 +2,10 @@ package com.kuronami.shaderswitcher.profile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +19,7 @@ import java.util.Optional;
 public final class ProfileStore {
     private final List<Profile> profiles = new ArrayList<>();
     private final Map<String, String> dimensionRules = new LinkedHashMap<>();
+    private String lastAppliedProfileName;
 
     public List<Profile> profiles() {
         return List.copyOf(profiles);
@@ -63,6 +66,18 @@ public final class ProfileStore {
         return Optional.ofNullable(dimensionRules.get(dimensionId));
     }
 
+    /**
+     * The profile applied most recently, persisted so that several profiles
+     * sharing one pack stay distinguishable across restarts.
+     */
+    public String lastAppliedProfileName() {
+        return lastAppliedProfileName;
+    }
+
+    public void setLastAppliedProfileName(String name) {
+        this.lastAppliedProfileName = name;
+    }
+
     public static ProfileStore load(Path file) throws IOException {
         ProfileStore store = new ProfileStore();
         if (!Files.isRegularFile(file)) {
@@ -72,7 +87,15 @@ public final class ProfileStore {
         if (text.isBlank()) {
             return store;
         }
-        Object root = JsonCodec.parse(text);
+        Object root;
+        try {
+            root = JsonCodec.parse(text);
+        } catch (RuntimeException e) {
+            // A hand-edited or truncated file must not stop startup: move it
+            // aside as a .bak (overwriting any older backup) and continue empty.
+            backupCorrupt(file);
+            return store;
+        }
         if (!(root instanceof Map<?, ?> map)) {
             return store;
         }
@@ -100,15 +123,32 @@ public final class ProfileStore {
                 }
             }
         }
+        store.lastAppliedProfileName = asString(map.get("lastAppliedProfileName"));
         return store;
     }
 
+    private static void backupCorrupt(Path file) {
+        Path backup = file.resolveSibling(file.getFileName() + ".bak");
+        try {
+            Files.move(file, backup, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException ignored) {
+            // Best effort only; loading continues with an empty store either way.
+        }
+    }
+
     public void save(Path file) throws IOException {
-        Path parent = file.toAbsolutePath().getParent();
+        Path absolute = file.toAbsolutePath();
+        Path parent = absolute.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Files.writeString(file, JsonCodec.writeStore(this), StandardCharsets.UTF_8);
+        Path temp = parent == null ? absolute : parent.resolve(absolute.getFileName() + ".tmp");
+        Files.writeString(temp, JsonCodec.writeStore(this), StandardCharsets.UTF_8);
+        try {
+            Files.move(temp, absolute, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temp, absolute, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     List<Profile> rawProfiles() {
