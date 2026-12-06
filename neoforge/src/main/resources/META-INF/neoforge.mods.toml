@@ -3,6 +3,7 @@ loaderVersion = "${neoforge_loader_version_range}"
 license = "${license}"
 [[mods]]
 modId = "${mod_id}"
+displayTest = "IGNORE_ALL_VERSION"
 version = "${version}"
 displayName = "${mod_name}"
 credits="${credits}"

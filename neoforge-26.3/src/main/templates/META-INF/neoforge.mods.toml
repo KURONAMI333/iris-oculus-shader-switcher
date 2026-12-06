@@ -4,6 +4,7 @@ license = "${mod_license}"
 
 [[mods]]
 modId = "${mod_id}"
+displayTest = "IGNORE_ALL_VERSION"
 version = "${mod_version}"
 displayName = "${mod_name}"
 authors = "KURONAMI333"
