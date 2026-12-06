@@ -1,0 +1,115 @@
+package com.kuronami.shaderswitcher;
+
+import com.kuronami.shaderswitcher.core.DimensionWatcher;
+import com.kuronami.shaderswitcher.service.SwitcherService;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Optional;
+
+@Mod(Constants.MOD_ID)
+public class ShaderSwitcher {
+    private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_NAME);
+    private static final String CATEGORY = "key.categories.shaderswitcher";
+
+    private static final KeyMapping KEY_NEXT = new KeyMapping(
+            "key.shaderswitcher.next", GLFW.GLFW_KEY_O, CATEGORY);
+    private static final KeyMapping KEY_SAVE = new KeyMapping(
+            "key.shaderswitcher.save", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+    private static final KeyMapping KEY_BIND = new KeyMapping(
+            "key.shaderswitcher.bind_dimension", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+
+    private final DimensionWatcher watcher = new DimensionWatcher();
+    private SwitcherService service;
+
+    public ShaderSwitcher(ModContainer container, IEventBus bus) {
+        if (!FMLEnvironment.dist.isClient()) {
+            return;
+        }
+        bus.addListener(this::onRegisterKeys);
+        NeoForge.EVENT_BUS.addListener(this::onClientTick);
+    }
+
+    private void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(KEY_NEXT);
+        event.register(KEY_SAVE);
+        event.register(KEY_BIND);
+        initService();
+    }
+
+    private void onClientTick(ClientTickEvent.Post event) {
+        if (service == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            while (KEY_NEXT.consumeClick()) {
+                show(mc, service.pressNext());
+            }
+            while (KEY_SAVE.consumeClick()) {
+                show(mc, service.pressSave());
+            }
+            while (KEY_BIND.consumeClick()) {
+                String dimension = currentDimension(mc);
+                if (dimension != null) {
+                    show(mc, service.pressBindToDimension(dimension));
+                }
+            }
+            String dimension = currentDimension(mc);
+            boolean loading = mc.level == null;
+            Optional<String> target = watcher.feed(dimension, mc.screen != null, loading,
+                    service.currentProfileName(), service.dimensionRules());
+            if (target.isPresent()) {
+                show(mc, service.applyByName(target.get()));
+            }
+        } catch (IOException e) {
+            LOG.warn("Shader profile file operation failed", e);
+        }
+    }
+
+    private void initService() {
+        try {
+            Class.forName("net.irisshaders.iris.Iris");
+        } catch (ClassNotFoundException e) {
+            LOG.warn("Iris/Oculus not found; shader profile switching is disabled");
+            return;
+        }
+        Path configDir = FMLPaths.CONFIGDIR.get();
+        service = new SwitcherService(new NeoIrisBridge(),
+                configDir.resolve("shaderswitcher.json"),
+                configDir.resolve("shaderswitcher").resolve("profiles"));
+        try {
+            service.load();
+        } catch (IOException e) {
+            LOG.warn("Failed to load shader switcher config", e);
+        }
+    }
+
+    private static String currentDimension(Minecraft mc) {
+        return mc.level == null ? null : mc.level.dimension().location().toString();
+    }
+
+    private static void show(Minecraft mc, SwitcherService.Label label) {
+        if (mc.player == null) {
+            return;
+        }
+        Component text = label.translatable()
+                ? Component.translatable(label.text())
+                : Component.literal(label.text());
+        mc.player.displayClientMessage(text, true);
+    }
+}

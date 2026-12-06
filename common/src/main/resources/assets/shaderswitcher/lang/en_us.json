@@ -1,0 +1,8 @@
+{
+    "key.categories.shaderswitcher": "Shader Switcher",
+    "key.shaderswitcher.next": "Next Shader Profile",
+    "key.shaderswitcher.save": "Save Shader Profile",
+    "key.shaderswitcher.bind_dimension": "Bind Profile To Dimension",
+    "message.shaderswitcher.off": "OFF",
+    "message.shaderswitcher.no_pack": "No Pack"
+}
