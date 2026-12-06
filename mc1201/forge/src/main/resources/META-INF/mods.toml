@@ -3,6 +3,7 @@ loaderVersion = "${forge_loader_version_range}"
 license = "${license}"
 [[mods]]
 modId = "${mod_id}"
+logoFile = "logo.png"
 displayTest = "IGNORE_ALL_VERSION"
 version = "${version}"
 displayName = "${mod_name}"
