@@ -1,0 +1,10 @@
+{
+    "key.categories.shaderswitcher": "シェーダー切替",
+    "key.shaderswitcher.next": "次のシェーダープロファイル",
+    "key.shaderswitcher.save": "シェーダープロファイルを保存",
+    "key.shaderswitcher.bind_dimension": "プロファイルを次元に割り当て",
+    "message.shaderswitcher.off": "OFF",
+    "message.shaderswitcher.no_pack": "パックなし",
+    "message.shaderswitcher.saved": "保存しました: %s",
+    "message.shaderswitcher.bound": "%s → %s"
+}

@@ -1,6 +1,7 @@
 package com.kuronami.shaderswitcher;
 
 import com.kuronami.shaderswitcher.core.DimensionWatcher;
+import com.kuronami.shaderswitcher.core.ThrottledLogger;
 import com.kuronami.shaderswitcher.service.SwitcherService;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -22,6 +23,7 @@ import java.util.Optional;
 @Mod.EventBusSubscriber(modid = Constants.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class ShaderSwitcherClient {
     private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_NAME);
+    private static final ThrottledLogger TICK_ERRORS = new ThrottledLogger(LOG::warn);
     private static final String CATEGORY = "key.categories.shaderswitcher";
 
     private static final KeyMapping KEY_NEXT = new KeyMapping(
@@ -72,20 +74,22 @@ public final class ShaderSwitcherClient {
                 String dimension = currentDimension(mc);
                 boolean loading = mc.level == null || mc.getOverlay() != null;
                 Optional<String> target = WATCHER.feed(dimension, mc.screen != null, loading,
-                        service.currentProfileName(), service.dimensionRules());
+                        service.dimensionRules(), service::currentProfileName);
                 if (target.isPresent()) {
                     show(mc, service.applyByName(target.get()));
                 }
             } catch (IOException | RuntimeException e) {
-                LOG.warn("Shader profile file operation failed", e);
+                TICK_ERRORS.warn("Shader profile file operation failed", e);
             }
         }
     }
 
     private static void initService() {
         try {
-            Class.forName("net.irisshaders.iris.Iris");
-        } catch (ClassNotFoundException e) {
+            // Older Iris/Oculus builds live in another package (net.coderbot.iris);
+            // the class check keeps the mod inactive there instead of crashing.
+            Class.forName("net.irisshaders.iris.Iris", false, ShaderSwitcherClient.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError e) {
             LOG.warn("Iris/Oculus not found; shader profile switching is disabled");
             return;
         }
@@ -109,7 +113,7 @@ public final class ShaderSwitcherClient {
             return;
         }
         Component text = label.translatable()
-                ? Component.translatable(label.text())
+                ? Component.translatable(label.text(), label.args().toArray())
                 : Component.literal(label.text());
         mc.player.displayClientMessage(text, true);
     }
