@@ -10,7 +10,7 @@ Iris and Oculus store the options of a shader pack in one file per pack (`<pack>
 
 One hotkey cycles through the saved profiles and then OFF, another saves the current pack and its settings as a new profile, and another binds the current profile to the dimension you are in, so entering that dimension switches to it by itself. With no saved profiles the cycle key simply turns shaders on and off.
 
-A profile saved while the pack is still at its default settings stays that way: switching back to it removes the option file, so every value returns to the default. An option file that no profile owns is moved to `config/shaderswitcher/profiles/_backup/` before it is touched.
+A profile saved while the pack is still at its default settings stays that way: switching back to it removes the option file, so every value returns to the default. An option file whose contents no profile's snapshot already holds is copied to `config/shaderswitcher/profiles/_backup/` before it is removed or replaced, and a snapshot discarded because every value went back to the default is moved there instead of being deleted.
 
 It adds no blocks, items, screens or commands. Only the client needs it.
 

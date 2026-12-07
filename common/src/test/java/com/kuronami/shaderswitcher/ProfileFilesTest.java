@@ -154,7 +154,7 @@ class ProfileFilesTest {
     }
 
     @Test
-    void discardSnapshotRemovesOnlyThatSnapshot() throws Exception {
+    void discardSnapshotMovesSnapshotToBackupInsteadOfDeletingIt() throws Exception {
         Path profiles = temp.resolve("profiles");
         Files.createDirectories(profiles);
         Files.writeString(profiles.resolve("Day.txt"), "opts\n");
@@ -163,5 +163,55 @@ class ProfileFilesTest {
         ProfileFiles.discardSnapshot(profiles, "Absent");
 
         assertFalse(Files.exists(profiles.resolve("Day.txt")));
+        assertEquals("opts\n", Files.readString(profiles.resolve("_backup").resolve("Day.txt")));
+        try (var entries = Files.list(profiles.resolve("_backup"))) {
+            assertEquals(1, entries.count());
+        }
+    }
+
+    @Test
+    void restoreWithOverridesBacksUpUnmanagedDifferentOptionFile() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(shaderpacks);
+        Files.createDirectories(profiles);
+        Files.writeString(profiles.resolve("Day.txt"), "snapshot setting\n");
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "hand made setting\n");
+
+        ProfileFiles.restore(shaderpacks, profiles, new Profile("Day", "CoolPack", true, true), false);
+
+        assertEquals("snapshot setting\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
+        assertEquals("hand made setting\n", Files.readString(profiles.resolve("_backup").resolve("CoolPack.txt")));
+    }
+
+    @Test
+    void restoreWithOverridesSkipsBackupWhenOptionFileMatchesAnotherProfilesSnapshot() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(shaderpacks);
+        Files.createDirectories(profiles);
+        Files.writeString(profiles.resolve("Day.txt"), "day setting\n");
+        Files.writeString(profiles.resolve("Night.txt"), "night setting\n");
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "night setting\n");
+
+        ProfileFiles.restore(shaderpacks, profiles, new Profile("Day", "CoolPack", true, true), false);
+
+        assertEquals("day setting\n", Files.readString(shaderpacks.resolve("CoolPack.txt")));
+        assertFalse(Files.exists(profiles.resolve("_backup")));
+    }
+
+    @Test
+    void restoreToDefaultSkipsBackupWhenOptionFileMatchesSomeProfilesSnapshot() throws Exception {
+        Path shaderpacks = temp.resolve("shaderpacks");
+        Path profiles = temp.resolve("profiles");
+        Files.createDirectories(shaderpacks);
+        Files.createDirectories(profiles);
+        Files.writeString(profiles.resolve("Ultra.txt"), "ultra setting\n");
+        Files.writeString(shaderpacks.resolve("CoolPack.txt"), "ultra setting\n");
+
+        ProfileFiles.restore(shaderpacks, profiles, new Profile("Plain", "CoolPack", true, false), false);
+
+        assertFalse(Files.exists(shaderpacks.resolve("CoolPack.txt")));
+        assertFalse(Files.exists(profiles.resolve("_backup")));
     }
 }

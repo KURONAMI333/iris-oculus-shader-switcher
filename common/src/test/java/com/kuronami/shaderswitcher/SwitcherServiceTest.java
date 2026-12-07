@@ -49,6 +49,16 @@ class SwitcherServiceTest {
         Files.createFile(shaderpacks.resolve(packName));
     }
 
+    private long backupFileCount() throws Exception {
+        Path backup = profilesDir.resolve("_backup");
+        if (!Files.isDirectory(backup)) {
+            return 0;
+        }
+        try (var entries = Files.list(backup)) {
+            return entries.filter(Files::isRegularFile).count();
+        }
+    }
+
     private String savedName(SwitcherService.Label label) {
         assertTrue(label.translatable());
         assertEquals(SwitcherService.KEY_SAVED, label.text());
@@ -283,6 +293,60 @@ class SwitcherServiceTest {
         assertTrue(Files.exists(shaderpacks.resolve("TestB.zip.txt")));
         assertEquals("edited\n", Files.readString(shaderpacks.resolve("TestB.zip.txt")));
         assertFalse(Files.exists(profilesDir.resolve("_backup").resolve("TestB.zip.txt")));
+    }
+
+    @Test
+    void cyclingThroughOffBackToDefaultDoesNotGrowBackups() throws Exception {
+        ProfileStore seed = new ProfileStore();
+        seed.addProfile(new Profile("Default", "PackP", true, false));
+        seed.addProfile(new Profile("Ultra", "PackP", true, true));
+        seed.setLastAppliedProfileName("Ultra");
+        seedStore(seed);
+        createPack("PackP");
+        Files.writeString(profilesDir.resolve("Ultra.txt"), "ultra\n");
+        Files.writeString(shaderpacks.resolve("PackP.txt"), "ultra\n");
+        bridge.pack = "PackP";
+        bridge.enabled = true;
+        SwitcherService service = loadedService();
+        Path optionFile = shaderpacks.resolve("PackP.txt");
+
+        // Two full [Default, Ultra, OFF] rounds, restarting in between: the
+        // option file Ultra left behind matches Ultra's snapshot, so passing
+        // through OFF back to Default must not back it up again.
+        for (int round = 0; round < 2; round++) {
+            service.pressNext();
+            assertEquals(0, backupFileCount());
+            service.pressNext();
+            assertFalse(Files.exists(optionFile));
+            assertEquals(0, backupFileCount());
+            service.pressNext();
+            assertEquals("ultra\n", Files.readString(optionFile));
+            assertEquals(0, backupFileCount());
+            if (round == 0) {
+                service = loadedService();
+            }
+        }
+    }
+
+    @Test
+    void switchingToCustomProfileBacksUpUnmanagedDifferentOptionFile() throws Exception {
+        ProfileStore seed = new ProfileStore();
+        seed.addProfile(new Profile("Ultra", "PackP", true, true));
+        seed.setLastAppliedProfileName("OFF");
+        seedStore(seed);
+        createPack("PackP");
+        Files.writeString(profilesDir.resolve("Ultra.txt"), "ultra\n");
+        // Hand-made settings for the same pack, never written back to a profile.
+        Files.writeString(shaderpacks.resolve("PackP.txt"), "hand made\n");
+        bridge.pack = "PackP";
+        bridge.enabled = false;
+        SwitcherService service = loadedService();
+
+        service.applyByName("Ultra");
+
+        assertEquals("ultra\n", Files.readString(shaderpacks.resolve("PackP.txt")));
+        assertEquals("hand made\n", Files.readString(profilesDir.resolve("_backup").resolve("PackP.txt")));
+        assertEquals(1, backupFileCount());
     }
 
     private static final class FakeBridge implements IrisBridge {

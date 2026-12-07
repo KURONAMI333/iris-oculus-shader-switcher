@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.stream.Stream;
 
 /**
  * Copies a pack option file ({@code <shaderpacks>/<pack>.txt}) into and out
@@ -70,8 +71,13 @@ public final class ProfileFiles {
      *
      * <p>An option file that no profile owns ({@code optionFileManaged ==
      * false}: settings made without ever applying that pack through this mod,
-     * or left by a pack the player switched away from by hand) is moved to
-     * {@code profiles/_backup/} before it is deleted, so it is not lost.
+     * or left by a pack the player switched away from by hand) is copied to
+     * {@code profiles/_backup/} before it is deleted or overwritten, so it is
+     * not lost. The exception is an option file already byte-identical to
+     * some profile's snapshot (for example the file a custom profile left
+     * behind when the player passed through OFF on the way back to a
+     * default-settings profile): those bytes are already kept as that
+     * snapshot, so backing them up again would only grow duplicates.
      */
     public static void restore(Path shaderpacksDir, Path profilesDir, Profile profile, boolean optionFileManaged) throws IOException {
         if (!isValidPackName(shaderpacksDir, profile.packName())) {
@@ -80,7 +86,7 @@ public final class ProfileFiles {
         Path target = shaderpacksDir.resolve(profile.packName() + ".txt");
         if (!profile.hasOverrides()) {
             if (Files.isRegularFile(target)) {
-                if (!optionFileManaged) {
+                if (!optionFileManaged && !hasMatchingSnapshot(target, profilesDir)) {
                     backup(shaderpacksDir, profilesDir, profile.packName());
                 }
                 Files.delete(target);
@@ -91,17 +97,28 @@ public final class ProfileFiles {
         if (!Files.isRegularFile(source)) {
             return;
         }
+        if (Files.isRegularFile(target) && !optionFileManaged && !hasMatchingSnapshot(target, profilesDir)) {
+            backup(shaderpacksDir, profilesDir, profile.packName());
+        }
         Files.createDirectories(shaderpacksDir);
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     /**
-     * Removes the snapshot of {@code profileName}, used when its pack no longer
-     * has an option file (Iris deleted it because every value is back at the
-     * default). A missing snapshot is not an error.
+     * Moves the snapshot of {@code profileName} to {@code profiles/_backup/},
+     * used when its pack no longer has an option file (Iris deleted it
+     * because every value is back at the default). The snapshot is kept as a
+     * backup instead of being deleted outright. A missing snapshot is not an
+     * error and creates nothing.
      */
     public static void discardSnapshot(Path profilesDir, String profileName) throws IOException {
-        Files.deleteIfExists(profilesDir.resolve(fileName(profileName) + ".txt"));
+        Path source = profilesDir.resolve(fileName(profileName) + ".txt");
+        if (!Files.isRegularFile(source)) {
+            return;
+        }
+        Path backupDir = profilesDir.resolve(BACKUP_DIR);
+        Files.createDirectories(backupDir);
+        Files.move(source, uniqueBackupTarget(backupDir, source.getFileName().toString()));
     }
 
     /**
@@ -109,18 +126,54 @@ public final class ProfileFiles {
      * adding a timestamp to the file name when an older backup exists.
      */
     private static void backup(Path shaderpacksDir, Path profilesDir, String packName) throws IOException {
-        Path source = shaderpacksDir.resolve(packName + ".txt");
+        backupFile(shaderpacksDir.resolve(packName + ".txt"), profilesDir, packName + ".txt");
+    }
+
+    private static void backupFile(Path source, Path profilesDir, String fileName) throws IOException {
         Path backupDir = profilesDir.resolve(BACKUP_DIR);
         Files.createDirectories(backupDir);
-        Path target = backupDir.resolve(packName + ".txt");
-        if (Files.exists(target)) {
-            String stamp = BACKUP_STAMP.format(LocalDateTime.now());
-            target = backupDir.resolve(packName + "-" + stamp + ".txt");
-            for (int n = 2; Files.exists(target); n++) {
-                target = backupDir.resolve(packName + "-" + stamp + "-" + n + ".txt");
+        Files.copy(source, uniqueBackupTarget(backupDir, fileName), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * The path {@code fileName} would take under {@code backupDir}: the plain
+     * name while it is free, otherwise a timestamped variant.
+     */
+    private static Path uniqueBackupTarget(Path backupDir, String fileName) {
+        Path target = backupDir.resolve(fileName);
+        if (!Files.exists(target)) {
+            return target;
+        }
+        String stem = fileName.endsWith(".txt") ? fileName.substring(0, fileName.length() - 4) : fileName;
+        String stamp = BACKUP_STAMP.format(LocalDateTime.now());
+        target = backupDir.resolve(stem + "-" + stamp + ".txt");
+        for (int n = 2; Files.exists(target); n++) {
+            target = backupDir.resolve(stem + "-" + stamp + "-" + n + ".txt");
+        }
+        return target;
+    }
+
+    /**
+     * Whether {@code target} is byte-identical to the snapshot of any profile
+     * kept directly under {@code profilesDir}. Such an option file is already
+     * preserved as that snapshot, wherever the player is in the rotation, so
+     * it needs no backup of its own. Files under {@code _backup/} do not
+     * count: they are no longer any profile's snapshot.
+     */
+    private static boolean hasMatchingSnapshot(Path target, Path profilesDir) throws IOException {
+        if (!Files.isDirectory(profilesDir)) {
+            return false;
+        }
+        try (Stream<Path> entries = Files.list(profilesDir)) {
+            for (Path candidate : entries
+                    .filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".txt"))
+                    .toList()) {
+                if (Files.mismatch(target, candidate) == -1L) {
+                    return true;
+                }
             }
         }
-        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        return false;
     }
 
     /**
