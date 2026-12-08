@@ -1,0 +1,1 @@
+Save shader packs together with their settings as profiles, cycle them with one key and switch automatically per dimension.
