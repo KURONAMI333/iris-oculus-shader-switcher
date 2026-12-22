@@ -24,6 +24,8 @@ It adds no blocks, items, screens or commands. Only the client needs it.
 | 1.20.1 | Fabric | Iris |
 | 26.3 | NeoForge 26.3 or newer | Iris |
 | 26.3 | Fabric | Iris |
+| 26.4 | NeoForge 26.4 or newer | Iris |
+| 26.4 | Fabric | Iris |
 
 Iris/Oculus is optional: without it the mod loads and stays inactive, and builds from before the `net.irisshaders.iris` package are left inactive with a single warning line. It is referenced at compile time only and is never bundled.
 
